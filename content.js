@@ -3,7 +3,6 @@
     "https://zerotrac.github.io/leetcode_problem_rating/data.json";
   const FLOAT_SIZE = 28;
   const PAGE_SIZE = 10;
-  const DIFFICULTY_THRESHOLDS = { easy: 1300, medium: 1800 };
 
   if (window.__lc_quick_search_injected) return;
   window.__lc_quick_search_injected = true;
@@ -139,12 +138,6 @@
   document.body.appendChild(sidebar);
   document.body.appendChild(floatBtn);
 
-  // ---------- 事件 ----------
-  floatBtn.onclick = () => {
-    sidebarOpen = !sidebarOpen;
-    sidebar.classList.toggle("open", sidebarOpen);
-  };
-
   const kwInput = sidebar.querySelector("#lc-qs-keyword");
   const minInput = sidebar.querySelector("#lc-qs-min");
   const maxInput = sidebar.querySelector("#lc-qs-max");
@@ -158,17 +151,27 @@
   const nextBtn = sidebar.querySelector("#lc-next");
   const pageInfo = sidebar.querySelector("#lc-page-info");
 
+  // ---------- 事件 ----------
+  floatBtn.addEventListener("click", () => {
+    sidebarOpen = !sidebarOpen;
+    sidebar.classList.toggle("open");
+
+    // ✅ 如果是打开状态，检测当前题目
+    if (sidebarOpen) {
+      const currentProblem = detectCurrentProblemId();
+      if (currentProblem) {
+        // 自动填写输入框
+        kwInput.value = currentProblem;
+
+        // 调用现有筛选逻辑
+        applyFilter();
+      }
+    }
+  });
+
   // ---------- 辅助函数 ----------
   const sanitize = (v) => String(v ?? "").trim();
   const getRating = (i) => Number(i.Rating ?? i.RatingNum ?? NaN);
-
-  const inferDifficulty = (rating) => {
-    if (isNaN(rating)) return { t: "-", c: "" };
-    if (rating < DIFFICULTY_THRESHOLDS.easy) return { t: "Easy", c: "#10b981" };
-    if (rating < DIFFICULTY_THRESHOLDS.medium)
-      return { t: "Medium", c: "#f59e0b" };
-    return { t: "Hard", c: "#ef4444" };
-  };
 
   const renderPage = (page = 1) => {
     const total = filteredData.length;
@@ -232,8 +235,10 @@
     filteredData = allData.filter((i) => {
       const id = String(i.ID ?? i.Id ?? i.id ?? "");
       const title = String(i.TitleZH ?? i.titleZh ?? "").toLowerCase();
+      const slug = String(i.TitleSlug ?? i.titleSlug ?? "").toLowerCase();
       const rating = getRating(i);
-      if (kw && !id.includes(kw) && !title.includes(kw)) return false;
+      if (kw && !id.includes(kw) && !title.includes(kw) && !slug.includes(kw))
+        return false;
       if (min != null && (isNaN(rating) || rating < min)) return false;
       if (max != null && (isNaN(rating) || rating > max)) return false;
       return true;
@@ -269,9 +274,30 @@
       const json = await res.json();
       allData = Array.isArray(json) ? json : json.data || Object.values(json);
       resetFilter();
-    } catch (e) {
+    } catch (_e) {
       empty.textContent = "数据加载失败";
     }
+  }
+
+  // 检查是否在题目详情页
+  function detectCurrentProblemId() {
+    const url = window.location.href;
+
+    // 1️⃣ 如果是题目详情页，比如 https://leetcode.cn/problems/two-sum/description/
+    const match = url.match(/leetcode\.cn\/problems\/([^/]+)/);
+    if (match) {
+      const slug = match[1];
+      return slug; // 返回题目英文 slug
+    }
+
+    // 2️⃣ 或者从页面标题提取中文题目
+    const titleNode = document.querySelector('h1[data-cy="question-title"]');
+    if (titleNode) {
+      const titleText = titleNode.textContent.trim();
+      return titleText;
+    }
+
+    return null;
   }
 
   fetchData();
